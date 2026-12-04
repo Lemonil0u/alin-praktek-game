@@ -150,13 +150,95 @@
         statusEl.textContent = `ID pengguna: ${userId}`;
 
         const ctx = document.getElementById('gba').getContext('2d');
+        const spriteSheet = new Image();
+        spriteSheet.src = `./sprites.png?v=${v}`;
+        const playerSheet = new Image();
+        playerSheet.src = `./player_8dir.png?v=${v}`;
+
+        // Pemetaan 8 sektor arah (45° per sektor, mulai dari kanan = 0) -> [poseIndex, flipHorizontal]
+        const DIR8_MAP = [
+          [2, true],  // 0: Kanan
+          [1, true],  // 1: Serong Bawah-Kanan
+          [0, false], // 2: Bawah
+          [1, false], // 3: Serong Bawah-Kiri
+          [2, false], // 4: Kiri
+          [3, false], // 5: Serong Atas-Kiri
+          [4, false], // 6: Atas
+          [3, true],  // 7: Serong Atas-Kanan
+        ];
+
+        function drawSprites() {
+          ctx.imageSmoothingEnabled = false;
+          for (let ty = 0; ty < 10; ty++) {
+            for (let tx = 0; tx < 15; tx++) {
+              const tile = engine.get_tile(tx, ty);
+              ctx.drawImage(spriteSheet, tile * 16, 0, 16, 16, tx * 16, ty * 16, 16, 16);
+            }
+          }
+
+          const trX = Math.round(engine.get_trainer_x());
+          const trY = Math.round(engine.get_trainer_y());
+          const dirX = engine.get_trainer_dir_x();
+          const dirY = engine.get_trainer_dir_y();
+
+          // Garis vektor arah hadap Trainer
+          ctx.strokeStyle = engine.is_spotted() ? 'rgba(255, 70, 70, 0.85)' : 'rgba(255, 235, 120, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(trX + 8, trY + 8);
+          ctx.lineTo(trX + 8 + dirX * 22, trY + 8 + dirY * 22);
+          ctx.stroke();
+
+          // Sprite NPC Trainer (flip horizontal saat menghadap kanan)
+          if (dirX > 0) {
+            ctx.save();
+            ctx.translate(trX + 16, trY);
+            ctx.scale(-1, 1);
+            ctx.drawImage(spriteSheet, 5 * 16, 0, 16, 16, 0, 0, 16, 16);
+            ctx.restore();
+          } else {
+            ctx.drawImage(spriteSheet, 5 * 16, 0, 16, 16, trX, trY, 16, 16);
+          }
+
+          if (engine.is_spotted()) {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(trX + 5, trY - 13, 6, 12);
+            ctx.fillStyle = '#ff3232';
+            ctx.fillRect(trX + 6, trY - 12, 4, 7);
+            ctx.fillRect(trX + 6, trY - 4, 4, 2);
+          }
+
+          // Sprite Pemain 8 arah mengikuti vektor satuan player_dir
+          const plX = Math.round(engine.get_pos_x());
+          const plY = Math.round(engine.get_pos_y());
+          if (playerSheet.complete && playerSheet.naturalWidth > 0) {
+            const pAngle = Math.atan2(engine.get_player_dir_y(), engine.get_player_dir_x());
+            const sector = ((Math.round(pAngle / (Math.PI / 4)) % 8) + 8) % 8;
+            const [poseIdx, flip] = DIR8_MAP[sector];
+            if (flip) {
+              ctx.save();
+              ctx.translate(plX + 16, plY);
+              ctx.scale(-1, 1);
+              ctx.drawImage(playerSheet, poseIdx * 16, 0, 16, 16, 0, 0, 16, 16);
+              ctx.restore();
+            } else {
+              ctx.drawImage(playerSheet, poseIdx * 16, 0, 16, 16, plX, plY, 16, 16);
+            }
+          } else {
+            ctx.drawImage(spriteSheet, 4 * 16, 0, 16, 16, plX, plY, 16, 16);
+          }
+        }
 
         function loop() {
           try {
             engine.set_input(mask);
             engine.update();
-            const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
-            ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
+            if (spriteSheet.complete && spriteSheet.naturalWidth > 0) {
+              drawSprites();
+            } else {
+              const px = new Uint8ClampedArray(wasm.memory.buffer, engine.get_buffer_ptr(), 240 * 160 * 4);
+              ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
+            }
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
             statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`;
             const inWind = engine.in_wind_zone();

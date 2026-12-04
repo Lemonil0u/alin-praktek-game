@@ -43,6 +43,7 @@ pub struct GameEngine {
     buffer: Vec<u8>,
     player_pos: Vec2,
     player_vel: Vec2,
+    player_dir: Vec2,
     trainer_pos: Vec2,
     trainer_dir: Vec2,
     patrol_to_p2: bool,
@@ -60,6 +61,7 @@ impl GameEngine {
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
+            player_dir: Vec2::new(0.0, 1.0),
             trainer_pos: PATROL_P1,
             trainer_dir: Vec2::new(-1.0, 0.0),
             patrol_to_p2: true,
@@ -104,6 +106,38 @@ impl GameEngine {
         self.player_pos.y
     }
 
+    pub fn get_player_dir_x(&self) -> f32 {
+        self.player_dir.x
+    }
+
+    pub fn get_player_dir_y(&self) -> f32 {
+        self.player_dir.y
+    }
+
+    pub fn get_trainer_x(&self) -> f32 {
+        self.trainer_pos.x
+    }
+
+    pub fn get_trainer_y(&self) -> f32 {
+        self.trainer_pos.y
+    }
+
+    pub fn get_trainer_dir_x(&self) -> f32 {
+        self.trainer_dir.x
+    }
+
+    pub fn get_trainer_dir_y(&self) -> f32 {
+        self.trainer_dir.y
+    }
+
+    pub fn get_tile(&self, tx: usize, ty: usize) -> u8 {
+        if ty < 10 && tx < 15 {
+            MAP[ty][tx]
+        } else {
+            1
+        }
+    }
+
     pub fn update(&mut self) {
         let mut input = Vec2::new(0.0, 0.0);
         if self.input_mask & BTN_UP != 0 {
@@ -117,6 +151,10 @@ impl GameEngine {
         }
         if self.input_mask & BTN_RIGHT != 0 {
             input.x += 1.0;
+        }
+
+        if input.norm() > 0.0 {
+            self.player_dir = input.normalize();
         }
 
         let tile = self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0);
