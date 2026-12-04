@@ -128,16 +128,17 @@
           return;
         }
 
+        const v = Date.now();
         let wasmMod;
         try {
-          wasmMod = await import('./pkg/game_wasm.js');
+          wasmMod = await import(`./pkg/game_wasm.js?v=${v}`);
         } catch (impErr) {
           loginErr.textContent = 'WASM belum dikompilasi. Jalankan: cd game_wasm && wasm-pack build --target web --out-dir ../public/pkg';
           console.error(impErr);
           return;
         }
 
-        const wasm = await wasmMod.default();
+        const wasm = await wasmMod.default({ module_or_path: `./pkg/game_wasm_bg.wasm?v=${v}` });
         engine = new wasmMod.GameEngine(data.pos_x, data.pos_y);
         engine.set_spotted_count(data.spotted_count);
         const userId = data.user_id;
@@ -158,10 +159,17 @@
             ctx.putImageData(new ImageData(px, 240, 160), 0, 0);
             const posText = `(${engine.get_pos_x().toFixed(1)}, ${engine.get_pos_y().toFixed(1)})`;
             statusEl.textContent = `ID pengguna: ${userId} | Posisi: ${posText}`;
-            hudEl.style.color = engine.is_spotted() ? '#f7768e' : '#a9b1d6';
+            const inWind = engine.in_wind_zone();
+            hudEl.style.color = engine.is_spotted()
+              ? '#f7768e'
+              : inWind
+                ? '#7dcfff'
+                : '#a9b1d6';
             hudEl.textContent = `${engine.is_spotted()
               ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
-              : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Dinding: proyeksi (Bab 3.3)'} | Terdeteksi: ${engine.spotted_count()} kali`;
+              : inWind
+                ? '💨 ZONA ANGIN: penjumlahan vektor gaya w = (0.7, 0.0) (Bab 3.1)'
+                : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Zona angin: arus dorong'} | Terdeteksi: ${engine.spotted_count()} kali`;
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';

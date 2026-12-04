@@ -11,7 +11,12 @@ const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 
-// 0 = Rumput, 1 = Dinding, 2 = Lantai Es
+// 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Zona Angin / Arus Sungai
+const WIND_FORCE: Vec2 = Vec2 { x: 0.7, y: 0.0 };
+const PATROL_P1: Vec2 = Vec2 { x: 176.0, y: 96.0 };
+const PATROL_P2: Vec2 = Vec2 { x: 112.0, y: 96.0 };
+const PATROL_SPEED: f32 = 0.5;
+
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
@@ -20,8 +25,8 @@ const MAP: [[u8; 15]; 10] = [
     [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
     [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 1, 1, 3, 3, 3, 3, 3, 3, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
 
@@ -40,6 +45,7 @@ pub struct GameEngine {
     player_vel: Vec2,
     trainer_pos: Vec2,
     trainer_dir: Vec2,
+    patrol_to_p2: bool,
     spotted: bool,
     spotted_count: u32,
     was_seen: bool,
@@ -54,8 +60,9 @@ impl GameEngine {
             buffer: vec![0; WIDTH * HEIGHT * 4],
             player_pos: Vec2::new(pos_x, pos_y),
             player_vel: Vec2::new(0.0, 0.0),
-            trainer_pos: Vec2::new(176.0, 96.0),
+            trainer_pos: PATROL_P1,
             trainer_dir: Vec2::new(-1.0, 0.0),
+            patrol_to_p2: true,
             spotted: false,
             spotted_count: 0,
             was_seen: false,
@@ -75,6 +82,10 @@ impl GameEngine {
 
     pub fn is_spotted(&self) -> bool {
         self.spotted
+    }
+
+    pub fn in_wind_zone(&self) -> bool {
+        self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0) == 3
     }
 
     pub fn spotted_count(&self) -> u32 {
@@ -114,6 +125,9 @@ impl GameEngine {
                 let target = input.normalize().scale(1.6);
                 self.player_vel = self.player_vel.add(target.sub(self.player_vel).scale(0.1));
             }
+        } else if tile == 3 {
+            // Zona Angin / Arus Sungai: penjumlahan vektor kecepatan + gaya dorong konstan (u + w)
+            self.player_vel = input.normalize().scale(1.5).add(WIND_FORCE);
         } else {
             self.player_vel = input.normalize().scale(1.5);
         }
@@ -128,6 +142,27 @@ impl GameEngine {
             next.y = self.player_pos.y;
         }
         self.player_pos = next;
+
+        // Patroli NPC Trainer bolak-balik antara patrol p1 dan p2
+        let target = if self.patrol_to_p2 {
+            PATROL_P2
+        } else {
+            PATROL_P1
+        };
+        let delta = target.sub(self.trainer_pos);
+        if delta.norm() <= PATROL_SPEED {
+            self.trainer_pos = target;
+            self.patrol_to_p2 = !self.patrol_to_p2;
+            let next_target = if self.patrol_to_p2 {
+                PATROL_P2
+            } else {
+                PATROL_P1
+            };
+            self.trainer_dir = next_target.sub(self.trainer_pos).normalize();
+        } else {
+            self.trainer_dir = delta.normalize();
+            self.trainer_pos = self.trainer_pos.add(self.trainer_dir.scale(PATROL_SPEED));
+        }
 
         self.spotted = trainer_can_see(
             self.trainer_pos,
@@ -182,9 +217,19 @@ impl GameEngine {
                 let c = match MAP[ty][tx] {
                     1 => [45, 90, 55, 255],
                     2 => [165, 225, 250, 255],
+                    3 => [60, 155, 225, 255],
                     _ => [130, 200, 100, 255],
                 };
-                self.draw_rect(tx as i32 * 16, ty as i32 * 16, 16, 16, c);
+                let px = tx as i32 * 16;
+                let py = ty as i32 * 16;
+                self.draw_rect(px, py, 16, 16, c);
+                if MAP[ty][tx] == 3 {
+                    // Garis & ujung panah arah arus angin ke kanan (+x)
+                    self.draw_rect(px + 3, py + 7, 8, 2, [210, 245, 255, 255]);
+                    self.draw_rect(px + 9, py + 5, 2, 2, [210, 245, 255, 255]);
+                    self.draw_rect(px + 11, py + 7, 2, 2, [210, 245, 255, 255]);
+                    self.draw_rect(px + 9, py + 9, 2, 2, [210, 245, 255, 255]);
+                }
             }
         }
         let (tx, ty) = (self.trainer_pos.x as i32, self.trainer_pos.y as i32);
@@ -229,5 +274,32 @@ mod tests {
         engine.player_pos = Vec2::new(110.0, 96.0);
         engine.update();
         assert_eq!(engine.spotted_count(), 2);
+    }
+
+    #[test]
+    fn wind_zone_adds_constant_force_vector() {
+        let mut engine = GameEngine::new(80.0, 112.0); // Tile (5, 7) = Zona Angin (3)
+        assert!(engine.in_wind_zone());
+
+        engine.update();
+        assert!((engine.get_pos_x() - 80.7).abs() < 1e-4);
+        assert!((engine.get_pos_y() - 112.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn trainer_patrol_moves_and_reverses_direction() {
+        let mut engine = GameEngine::new(32.0, 112.0);
+        engine.update();
+        assert!((engine.trainer_pos.x - 175.5).abs() < 1e-4);
+        assert!((engine.trainer_dir.x + 1.0).abs() < 1e-4);
+
+        for _ in 0..127 {
+            engine.update();
+        }
+        assert!((engine.trainer_pos.x - PATROL_P2.x).abs() < 1e-4);
+        assert!((engine.trainer_dir.x - 1.0).abs() < 1e-4);
+
+        engine.update();
+        assert!((engine.trainer_pos.x - (PATROL_P2.x + PATROL_SPEED)).abs() < 1e-4);
     }
 }
