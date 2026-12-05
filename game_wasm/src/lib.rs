@@ -11,22 +11,26 @@ const BTN_DOWN: u8 = 1 << 1;
 const BTN_LEFT: u8 = 1 << 2;
 const BTN_RIGHT: u8 = 1 << 3;
 
-// 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Zona Angin / Arus Sungai
+// 0 = Rumput, 1 = Dinding, 2 = Lantai Es, 3 = Zona Angin
+const WALK_SPEED: f32 = 1.0;
 const WIND_FORCE: Vec2 = Vec2 { x: 0.7, y: 0.0 };
 const PATROL_P1: Vec2 = Vec2 { x: 176.0, y: 96.0 };
 const PATROL_P2: Vec2 = Vec2 { x: 112.0, y: 96.0 };
 const PATROL_SPEED: f32 = 0.5;
+const TRAINER2_P1: Vec2 = Vec2 { x: 64.0, y: 48.0 };
+const TRAINER2_P2: Vec2 = Vec2 { x: 64.0, y: 112.0 };
+const TRAINER2_SPEED: f32 = 0.35;
 
 const MAP: [[u8; 15]; 10] = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 1, 1, 0, 0, 1],
-    [1, 0, 0, 2, 2, 2, 2, 2, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
-    [1, 0, 0, 1, 1, 3, 3, 3, 3, 3, 3, 0, 0, 0, 1],
-    [1, 0, 0, 0, 0, 3, 3, 3, 3, 3, 3, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 1],
+    [1, 0, 2, 2, 2, 1, 2, 2, 2, 0, 1, 0, 2, 0, 1],
+    [1, 0, 2, 1, 2, 1, 2, 1, 2, 0, 1, 0, 2, 0, 1],
+    [1, 0, 2, 1, 2, 0, 2, 1, 2, 0, 0, 0, 2, 0, 1],
+    [1, 0, 2, 1, 2, 0, 2, 1, 2, 2, 2, 1, 2, 0, 1],
+    [1, 0, 2, 2, 2, 0, 2, 1, 1, 1, 2, 1, 2, 2, 1],
+    [1, 0, 0, 1, 0, 3, 3, 2, 2, 1, 2, 0, 0, 2, 1],
+    [1, 0, 0, 0, 0, 0, 3, 1, 2, 2, 2, 0, 0, 2, 1],
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
 ];
 
@@ -47,6 +51,9 @@ pub struct GameEngine {
     trainer_pos: Vec2,
     trainer_dir: Vec2,
     patrol_to_p2: bool,
+    trainer2_pos: Vec2,
+    trainer2_dir: Vec2,
+    trainer2_to_p2: bool,
     spotted: bool,
     spotted_count: u32,
     was_seen: bool,
@@ -65,6 +72,9 @@ impl GameEngine {
             trainer_pos: PATROL_P1,
             trainer_dir: Vec2::new(-1.0, 0.0),
             patrol_to_p2: true,
+            trainer2_pos: TRAINER2_P1,
+            trainer2_dir: Vec2::new(0.0, 1.0),
+            trainer2_to_p2: true,
             spotted: false,
             spotted_count: 0,
             was_seen: false,
@@ -130,6 +140,22 @@ impl GameEngine {
         self.trainer_dir.y
     }
 
+    pub fn get_trainer2_x(&self) -> f32 {
+        self.trainer2_pos.x
+    }
+
+    pub fn get_trainer2_y(&self) -> f32 {
+        self.trainer2_pos.y
+    }
+
+    pub fn get_trainer2_dir_x(&self) -> f32 {
+        self.trainer2_dir.x
+    }
+
+    pub fn get_trainer2_dir_y(&self) -> f32 {
+        self.trainer2_dir.y
+    }
+
     pub fn get_tile(&self, tx: usize, ty: usize) -> u8 {
         if ty < 10 && tx < 15 {
             MAP[ty][tx]
@@ -160,14 +186,13 @@ impl GameEngine {
         let tile = self.tile_at(self.player_pos.x + 8.0, self.player_pos.y + 8.0);
         if tile == 2 {
             if input.norm() > 0.0 {
-                let target = input.normalize().scale(1.6);
-                self.player_vel = self.player_vel.add(target.sub(self.player_vel).scale(0.1));
+                let target = input.normalize().scale(WALK_SPEED);
+                self.player_vel = self.player_vel.add(target.sub(self.player_vel).scale(0.06));
             }
         } else if tile == 3 {
-            // Zona Angin / Arus Sungai: penjumlahan vektor kecepatan + gaya dorong konstan (u + w)
-            self.player_vel = input.normalize().scale(1.5).add(WIND_FORCE);
+            self.player_vel = input.normalize().scale(WALK_SPEED).add(WIND_FORCE);
         } else {
-            self.player_vel = input.normalize().scale(1.5);
+            self.player_vel = input.normalize().scale(WALK_SPEED);
         }
 
         let mut next = self.player_pos.add(self.player_vel);
@@ -202,13 +227,41 @@ impl GameEngine {
             self.trainer_pos = self.trainer_pos.add(self.trainer_dir.scale(PATROL_SPEED));
         }
 
-        self.spotted = trainer_can_see(
+        let trainer2_target = if self.trainer2_to_p2 {
+            TRAINER2_P2
+        } else {
+            TRAINER2_P1
+        };
+        let trainer2_delta = trainer2_target.sub(self.trainer2_pos);
+        if trainer2_delta.norm() <= TRAINER2_SPEED {
+            self.trainer2_pos = trainer2_target;
+            self.trainer2_to_p2 = !self.trainer2_to_p2;
+            let next_target = if self.trainer2_to_p2 {
+                TRAINER2_P2
+            } else {
+                TRAINER2_P1
+            };
+            self.trainer2_dir = next_target.sub(self.trainer2_pos).normalize();
+        } else {
+            self.trainer2_dir = trainer2_delta.normalize();
+            self.trainer2_pos = self.trainer2_pos.add(self.trainer2_dir.scale(TRAINER2_SPEED));
+        }
+
+        let spotted_by_trainer1 = trainer_can_see(
             self.trainer_pos,
             self.trainer_dir,
             self.player_pos,
             72.0,
             60.0,
         );
+        let spotted_by_trainer2 = trainer_can_see(
+            self.trainer2_pos,
+            self.trainer2_dir,
+            self.player_pos,
+            64.0,
+            45.0,
+        );
+        self.spotted = spotted_by_trainer1 || spotted_by_trainer2;
         if self.spotted && !self.was_seen {
             self.spotted_count += 1;
         }
@@ -262,7 +315,6 @@ impl GameEngine {
                 let py = ty as i32 * 16;
                 self.draw_rect(px, py, 16, 16, c);
                 if MAP[ty][tx] == 3 {
-                    // Garis & ujung panah arah arus angin ke kanan (+x)
                     self.draw_rect(px + 3, py + 7, 8, 2, [210, 245, 255, 255]);
                     self.draw_rect(px + 9, py + 5, 2, 2, [210, 245, 255, 255]);
                     self.draw_rect(px + 11, py + 7, 2, 2, [210, 245, 255, 255]);
@@ -276,6 +328,12 @@ impl GameEngine {
         let face_x = tx + 7 + (self.trainer_dir.x * 4.0) as i32;
         let face_y = ty + 7 + (self.trainer_dir.y * 4.0) as i32;
         self.draw_rect(face_x, face_y, 2, 2, [255, 235, 120, 255]);
+
+        let (tx2, ty2) = (self.trainer2_pos.x as i32, self.trainer2_pos.y as i32);
+        self.draw_rect(tx2 + 2, ty2 + 2, 12, 12, [110, 60, 190, 255]);
+        let face2_x = tx2 + 7 + (self.trainer2_dir.x * 4.0) as i32;
+        let face2_y = ty2 + 7 + (self.trainer2_dir.y * 4.0) as i32;
+        self.draw_rect(face2_x, face2_y, 2, 2, [255, 180, 120, 255]);
 
         if self.spotted {
             self.draw_rect(tx + 6, ty - 12, 4, 8, [255, 50, 50, 255]);
@@ -315,13 +373,21 @@ mod tests {
     }
 
     #[test]
-    fn wind_zone_adds_constant_force_vector() {
-        let mut engine = GameEngine::new(80.0, 112.0); // Tile (5, 7) = Zona Angin (3)
-        assert!(engine.in_wind_zone());
-
+    fn walking_speed_is_normalized_to_one_pixel_per_frame() {
+        let mut engine = GameEngine::new(64.0, 112.0);
+        engine.set_input(BTN_RIGHT);
         engine.update();
-        assert!((engine.get_pos_x() - 80.7).abs() < 1e-4);
+        assert!((engine.get_pos_x() - 65.0).abs() < 1e-4);
         assert!((engine.get_pos_y() - 112.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn wind_zone_still_adds_constant_force_vector() {
+        let mut engine = GameEngine::new(96.0, 128.0);
+        engine.set_input(BTN_RIGHT);
+        assert!(engine.in_wind_zone());
+        engine.update();
+        assert!((engine.get_pos_x() - 97.7).abs() < 1e-4);
     }
 
     #[test]
@@ -339,5 +405,22 @@ mod tests {
 
         engine.update();
         assert!((engine.trainer_pos.x - (PATROL_P2.x + PATROL_SPEED)).abs() < 1e-4);
+    }
+
+    #[test]
+    fn second_trainer_patrols_vertically_with_different_fov() {
+        let mut engine = GameEngine::new(32.0, 112.0);
+        engine.update();
+        assert!((engine.trainer2_pos.y - (TRAINER2_P1.y + TRAINER2_SPEED)).abs() < 1e-4);
+        assert!((engine.trainer2_dir.y - 1.0).abs() < 1e-4);
+
+        let seen_narrow = trainer_can_see(
+            Vec2::new(64.0, 64.0),
+            Vec2::new(0.0, 1.0),
+            Vec2::new(64.0, 96.0),
+            64.0,
+            45.0,
+        );
+        assert!(seen_narrow);
     }
 }

@@ -200,6 +200,17 @@
             ctx.drawImage(spriteSheet, 5 * 16, 0, 16, 16, trX, trY, 16, 16);
           }
 
+          const tr2X = Math.round(engine.get_trainer2_x());
+          const tr2Y = Math.round(engine.get_trainer2_y());
+          const dir2X = engine.get_trainer2_dir_x();
+          const dir2Y = engine.get_trainer2_dir_y();
+          ctx.strokeStyle = engine.is_spotted() ? 'rgba(255, 70, 70, 0.85)' : 'rgba(255, 180, 120, 0.75)';
+          ctx.beginPath();
+          ctx.moveTo(tr2X + 8, tr2Y + 8);
+          ctx.lineTo(tr2X + 8 + dir2X * 18, tr2Y + 8 + dir2Y * 18);
+          ctx.stroke();
+          ctx.drawImage(spriteSheet, 5 * 16, 0, 16, 16, tr2X, tr2Y, 16, 16);
+
           if (engine.is_spotted()) {
             ctx.fillStyle = '#ffffff';
             ctx.fillRect(trX + 5, trY - 13, 6, 12);
@@ -250,8 +261,8 @@
             hudEl.textContent = `${engine.is_spotted()
               ? '⚠️ TERDETEKSI OLEH TRAINER! (Bab 3.2, hasil kali titik)'
               : inWind
-                ? '💨 ZONA ANGIN: penjumlahan vektor gaya w = (0.7, 0.0) (Bab 3.1)'
-                : 'Gerak: WASD atau tombol panah | Lantai es: inersia | Zona angin: arus dorong'} | Terdeteksi: ${engine.spotted_count()} kali`;
+                ? '💨 ZONA ANGIN: penjumlahan vektor gaya w = (0.7, 0.0)'
+                : 'Gerak: WASD/Arrow | Puzzle es lebih sulit | 2 Trainer: FOV berbeda'} | Terdeteksi: ${engine.spotted_count()} kali`;
             animId = requestAnimationFrame(loop);
           } catch (err) {
             hudEl.style.color = '#f7768e';
